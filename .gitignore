@@ -1,0 +1,23 @@
+# Environments
+.env
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Build artifacts
+*.egg-info/
+
+# Temporary files
+.tmp_cookie
+*.html
+*.csv
+
+# Sensitive information
+.amazon-de-cookies
+.amazon-response-dumps/
+
+# OS-specific
+.DS_Store
