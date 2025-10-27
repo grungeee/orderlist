@@ -1,4 +1,4 @@
-"""Core data models for ILR order automation."""
+"""Core data models for order automation."""
 
 from __future__ import annotations
 

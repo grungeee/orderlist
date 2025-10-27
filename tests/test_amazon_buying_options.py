@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import httpx
+import pytest
 
 from orderlist.config import AmazonScraperConfig
 from orderlist.models import ProductRequest
@@ -10,8 +11,12 @@ from orderlist.scrapers.amazon import AmazonScraper
 FIXTURES = Path("tests/fixtures")
 
 
-def test_fetch_uses_aod_ajax_for_buying_options():
-    detail_html = (FIXTURES / "buying_options_detail.html").read_text(encoding="utf-8")
+@pytest.mark.parametrize(
+    "detail_fixture",
+    ["buying_options_detail.html", "buying_options_detail_other.html"],
+)
+def test_fetch_uses_aod_ajax_for_buying_options(detail_fixture):
+    detail_html = (FIXTURES / detail_fixture).read_text(encoding="utf-8")
     aod_html = (FIXTURES / "buying_options_aod.html").read_text(encoding="utf-8")
     requests: list[str] = []
 

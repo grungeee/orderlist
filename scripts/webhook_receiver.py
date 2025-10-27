@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal local webhook receiver for ILR orderlist events.
+"""Minimal local webhook receiver for orderlist events.
 
 Usage:
     python scripts/webhook_receiver.py --port 8000 --path /hooks/orderlist

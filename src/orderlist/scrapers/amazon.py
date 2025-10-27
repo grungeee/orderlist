@@ -42,6 +42,7 @@ PACK_HINT_PATTERNS: tuple[re.Pattern[str], ...] = (
 MAX_PACK_QUANTITY = 10000
 BUYING_OPTIONS_TEXTS: tuple[str, ...] = (
     "see all buying options",
+    "see other buying options",
     "alle kaufoptionen",
     "alle kaufoptionen anzeigen",
     "alle einkaufsoptionen",
@@ -330,14 +331,17 @@ def _safe_int_token(token: str) -> Optional[int]:
 
 
 def _should_fetch_buying_options(soup: BeautifulSoup) -> bool:
-    if soup.select_one("#buybox-see-all-buying-choices"):
+    if soup.select_one("#buybox-see-all-buying-choices, #buybox-see-all-buying-choices-announce"):
         return True
-    if soup.select_one('[data-action="show-all-offers-display"]'):
+    if soup.select_one('[data-action="show-all-offers-display"], [data-action="aod-show-offer-list"]'):
         return True
-    for anchor in soup.find_all("a"):
-        text = (anchor.get_text(" ", strip=True) or "").lower()
+    for node in soup.find_all(["a", "button", "span"]):
+        text = (node.get_text(" ", strip=True) or "").lower()
         if text and any(keyword in text for keyword in BUYING_OPTIONS_TEXTS):
             return True
+    page_text = (soup.get_text(" ", strip=True) or "").lower()
+    if page_text and any(keyword in page_text for keyword in BUYING_OPTIONS_TEXTS):
+        return True
     return False
 
 

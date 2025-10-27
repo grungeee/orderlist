@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 ## Project Structure & Data Organization
-- `parts.csv` is the single source of truth for ILR hardware orders; keep the header `name,order_qty,items_qty,notes,url` intact and ensure tab or double-space artifacts are removed before committing.
+- `parts.csv` is the single source of truth for orderlist hardware orders; keep the header `name,order_qty,items_qty,notes,url` intact and ensure tab or double-space artifacts are removed before committing.
 - Generate everything from a wishlist in one shot with `orderlist --wishlist <wishlist-url> -o parts_generated.csv`. The command refreshes `parts.csv` automatically and writes the fully priced sheet with `Items Qty`, `Price`, `Subtotal`, `Shipping`, `Total`, `Delivery Date`, and `Scraped At`.
 - After reviewing prices, adjust `Order Qty` directly inside `parts_generated.csv` and rerun `orderlist parts_generated.csv` to recalculate all totals locally without re-scraping Amazon.
 - Use consistent quoting for fields that contain commas or URLs, and prefer UTF-8 plain text when updating supplier notes.
@@ -23,6 +23,6 @@
 - Target 100% coverage for bespoke parsers and a minimum of one regression test per supplier integration.
 
 ## Commit & Pull Request Guidelines
-- The ILR_orderlist folder has no dedicated history yet; begin following Conventional Commits (`feat: add heatsinks from Mouser`) so future automation can parse intent.
+- The orderlist folder has no dedicated history yet; begin following Conventional Commits (`feat: add heatsinks from Mouser`) so future automation can parse intent.
 - Reference supplier tickets or tracking issues in the body, summarize validation commands, and attach diffs or screenshots for large reorder batches.
 - For PRs, include a before/after note for inventory deltas and request review from at least one logistics maintainer before merge.

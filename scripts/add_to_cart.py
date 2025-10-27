@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import Iterable
@@ -15,7 +16,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from orderlist.cart import AmazonCartClient
-from orderlist.cli import _load_requests
+from orderlist.cli import _load_requests, parse_delay_range
 from orderlist.config import load_config
 from orderlist.models import ProductRequest
 
@@ -28,11 +29,17 @@ class ProgressLogger:
         self._current_title: str | None = None
         self._meta: str | None = None
 
-    def begin_item(self, item: ProductRequest, desired_quantity: int) -> None:
+    def begin_item(self, item: ProductRequest, cart_quantity: int, total_units: int) -> None:
+        details = [
+            f"Items Qty: {item.items_quantity}",
+            f"Order Qty: {item.quantity}",
+            f"Cart Qty: {cart_quantity}",
+        ]
+        if total_units != cart_quantity:
+            details.append(f"Total Units: {total_units}")
+
         self._current_title = item.name
-        self._meta = (
-            f"Items Qty: {item.items_quantity} | Order Qty: {item.quantity} | Total Units: {desired_quantity}"
-        )
+        self._meta = " | ".join(details)
         self.console.print(
             Panel(
                 self._meta,
@@ -73,32 +80,39 @@ def parse_args() -> argparse.Namespace:
         help="Raw Cookie header copied from an authenticated Amazon browser session.",
     )
     parser.add_argument(
-        "--cookie-file",
+        "--cookies",
         type=Path,
         help="Path to a file containing the Cookie header string (first line is used).",
     )
     parser.add_argument(
         "--delay",
-        type=float,
-        default=2.0,
-        help="Seconds to wait between add-to-cart requests (default: 2.0).",
+        help=(
+            "Delay between add-to-cart requests in milliseconds as 'min,max'. "
+            "Defaults to 2000 ms when omitted."
+        ),
     )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
+
+    try:
+        delay_range_ms = parse_delay_range(args.delay, (2000, 2000))
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/]")
+        raise SystemExit(1) from exc
     cookie_header = _load_cookie_header(args)
     if not cookie_header:
         console.print(
-            "[red]A Cookie header is required[/]. Use --cookie-header or --cookie-file to provide it."
+            "[red]A Cookie header is required[/]. Use --cookie-header or --cookies to provide it."
         )
         raise SystemExit(2)
 
     cookies = _parse_cookie_header(cookie_header)
 
     config = load_config()
-    requests = list(_load_requests(args.csv_path))
+    requests, _ = _load_requests(args.csv_path)
     if not requests:
         console.print(f"[yellow]No products found in[/] {args.csv_path}")
         return
@@ -108,12 +122,13 @@ def main() -> None:
     results = []
     try:
         for item in requests:
-            desired_quantity = item.quantity * item.items_quantity
-            logger.begin_item(item, desired_quantity)
+            cart_quantity = item.quantity
+            total_units = item.quantity * item.items_quantity
+            logger.begin_item(item, cart_quantity, total_units)
             status = "failed"
             error: str | None = None
             try:
-                success = client.add_to_cart(item, desired_quantity)
+                success = client.add_to_cart(item, cart_quantity)
             except Exception as exc:  # pragma: no cover - network failures
                 error = str(exc)
             else:
@@ -124,8 +139,8 @@ def main() -> None:
                     error = "Unexpected response"
 
             logger.finish_item(status, error)
-            results.append((status, item, desired_quantity, error))
-            sleep(max(args.delay, 0))
+            results.append((status, item, cart_quantity, total_units, error))
+            _sleep_with_delay(delay_range_ms)
     finally:
         client.close()
 
@@ -135,8 +150,8 @@ def main() -> None:
 def _load_cookie_header(args: argparse.Namespace) -> str | None:
     if args.cookie_header:
         return _normalize_cookie_source(args.cookie_header)
-    if args.cookie_file:
-        content = args.cookie_file.read_text(encoding="utf-8")
+    if args.cookies:
+        content = args.cookies.read_text(encoding="utf-8")
         return _normalize_cookie_source(content)
     return None
 
@@ -199,7 +214,8 @@ def _print_summary(results):
     table.add_column("Name")
     table.add_column("Items Qty", justify="right")
     table.add_column("Order Qty", justify="right")
-    table.add_column("Total", justify="right")
+    table.add_column("Cart Qty", justify="right")
+    table.add_column("Total Units", justify="right")
     table.add_column("Notes")
 
     icons = {
@@ -208,17 +224,30 @@ def _print_summary(results):
         "unknown": "[yellow]! Review[/]",
     }
 
-    for status, item, desired_quantity, error in results:
+    for status, item, cart_quantity, total_units, error in results:
         table.add_row(
             icons.get(status, status),
             item.name,
             str(item.items_quantity),
             str(item.quantity),
-            str(desired_quantity),
+            str(cart_quantity),
+            str(total_units),
             error or "",
         )
 
     console.print(table)
+
+
+def _sleep_with_delay(delay_range_ms: tuple[int, int]) -> None:
+    low, high = delay_range_ms
+    if high <= 0:
+        return
+
+    wait_ms = random.uniform(low, high)
+    if wait_ms <= 0:
+        return
+
+    sleep(wait_ms / 1000.0)
 
 
 if __name__ == "__main__":

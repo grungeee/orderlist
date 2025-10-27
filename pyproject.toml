@@ -1,11 +1,11 @@
 [project]
-name = "ilr-orderlist"
+name = "orderlist"
 version = "0.1.0"
-description = "Tooling for ILR order list automation, scraping, and Notion sync."
+description = "Tooling for order list automation, scraping, and Notion sync."
 readme = "AGENTS.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-authors = [{ name = "ILR Automation Team" }]
+authors = [{ name = "Orderlist Automation Team" }]
 dependencies = [
   "httpx>=0.27,<0.28",
   "beautifulsoup4>=4.12,<5",
