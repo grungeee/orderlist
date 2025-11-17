@@ -3,7 +3,7 @@ name = "orderlist"
 version = "0.1.0"
 description = "Tooling for order list automation, scraping, and Notion sync."
 readme = "AGENTS.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<4.0"
 license = { text = "MIT" }
 authors = [{ name = "Orderlist Automation Team" }]
 dependencies = [
@@ -14,7 +14,9 @@ dependencies = [
   "notion-client>=2.2,<3",
   "python-dotenv>=1.0,<2",
   "rich>=13,<14",
-  "browser-cookie3>=0.19,<0.20"
+  "browser-cookie3>=0.19,<0.20",
+  "textual",
+  "prompt_toolkit~=3.0.0"
 ]
 
 [project.optional-dependencies]
@@ -29,6 +31,9 @@ dev = [
 [project.scripts]
 orderlist = "orderlist.cli:main"
 fetchcookies = "orderlist.cookies_cli:main"
+tui = "orderlist.tui:main"
+tui-v2 = "orderlist.tui_v2:main"
+tui-v3 = "orderlist.tui_v3:main"
 
 [build-system]
 requires = ["setuptools>=69", "wheel"]
@@ -47,3 +52,4 @@ select = ["E", "F", "I", "N", "UP"]
 minversion = "8.0"
 addopts = "--strict-markers --disable-warnings"
 testpaths = ["tests"]
+pythonpath = ["src"]

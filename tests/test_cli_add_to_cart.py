@@ -50,7 +50,7 @@ def test_add_requests_to_cart_uses_order_quantity(monkeypatch):
         requests=requests,
         amazon_config=SimpleNamespace(),
         cookie_header="session-id=abc",
-        delay_range_ms=(0, 0),
+        delay_range_ms=(1, 1),
     )
 
     assert captured_calls == [(requests[0], 3)]

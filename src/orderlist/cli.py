@@ -28,6 +28,7 @@ from orderlist.models import ProductQuote, ProductRequest
 from orderlist.notion.client import sync_products
 from orderlist.scrapers.amazon import AmazonScraper
 from orderlist.wishlist import WishlistItem, fetch_wishlist_items
+from orderlist.core import load_requests, scrape_requests
 
 console = Console()
 stderr_console = Console(stderr=True)
@@ -152,7 +153,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         cached_rows = []
     else:
         try:
-            requests, cached_rows = _load_requests(args.csv_path)
+            requests, cached_rows = load_requests(args.csv_path)
         except FileNotFoundError:
             console.print(f"[red]CSV file not found:[/] {args.csv_path}")
             raise SystemExit(1) from None
@@ -168,9 +169,9 @@ def main(argv: Optional[List[str]] = None) -> None:
             quotes = _quotes_from_cache(cached_rows)
         except ValueError:
             console.print("[yellow]Cached prices incomplete. Re-scraping from Amazon.[/]")
-            quotes = _scrape_requests(requests, config.amazon, fetch_delay_range_ms)
+            quotes = scrape_requests(requests, config.amazon, fetch_delay_range_ms)
     else:
-        quotes = _scrape_requests(requests, config.amazon, fetch_delay_range_ms)
+        quotes = scrape_requests(requests, config.amazon, fetch_delay_range_ms)
 
     _render_table(quotes)
 
@@ -207,102 +208,16 @@ def main(argv: Optional[List[str]] = None) -> None:
         _add_requests_to_cart(requests, config.amazon, cookie_header, cart_delay_range_ms)
 
 
-def _scrape_requests(
-    requests: Iterable[ProductRequest], amazon_config, delay_range_ms: tuple[int, int]
-) -> List[ProductQuote]:
-    scraper = AmazonScraper(amazon_config)
-    quotes: List[ProductQuote] = []
-
-    try:
-        for item in requests:
-            if "amazon." not in item.url:
-                console.print(f"[yellow]Skipping non-Amazon URL:[/] {item.url}")
-                continue
-
-            display_name = _shorten_name(item.name)
-            status_message = f"[cyan]Fetching[/] {display_name} (items {item.items_quantity})"
-            with console.status(status_message, spinner="dots"):
-                try:
-                    quote = scraper.fetch(item)
-                    quotes.append(quote)
-                    _print_quote_panel(quote, display_name)
-                except Exception as exc:  # pragma: no cover - defensive logging
-                    console.print(f"[red]Failed to fetch {item.url}: {exc}[/]")
-            _sleep_with_delay(delay_range_ms)
-    finally:
-        scraper.close()
-
-    return quotes
-
-
-def _load_requests(csv_path: Path) -> tuple[List[ProductRequest], List[dict[str, str]]]:
-    requests: List[ProductRequest] = []
-    cached_rows: List[dict[str, str]] = []
-    cache_possible = True
-
-    with csv_path.open("r", encoding="utf-8") as handle:
-        reader = csv.DictReader(handle)
-        for original_row in reader:
-            row = {
-                _normalize_field(key): _clean_value(value) for key, value in original_row.items()
-            }
-            url = row.get("url")
-            if not url:
-                continue
-
-            quantity_raw = (
-                _get_value(row, "order_qty", "order quantity", "order qty", "qty", "quantity")
-                or "1"
-            )
-            try:
-                quantity = int(quantity_raw)
-            except ValueError:
-                quantity = 1
-            items_raw = (
-                _get_value(
-                    row,
-                    "items_qty",
-                    "items quantity",
-                    "items qty",
-                    "item_qty",
-                    "item quantity",
-                    "items",
-                )
-                or "1"
-            )
-            try:
-                items_quantity = int(items_raw)
-            except ValueError:
-                items_quantity = 1
-            notes = row.get("notes") or None
-            raw_name = row.get("name") or "Unnamed Part"
-
-            requests.append(
-                ProductRequest(
-                    name=raw_name.strip(),
-                    url=url.strip(),
-                    quantity=quantity,
-                    items_quantity=items_quantity,
-                    notes=notes,
-                )
-            )
-
-            if cache_possible:
-                if row.get("price"):
-                    cached_rows.append(row)
-                else:
-                    cache_possible = False
-
-    return requests, cached_rows if cache_possible and cached_rows else []
-
-
 def _load_requests_from_wishlist(
     wishlist_url: str, amazon_config, csv_path: Path | None
 ) -> List[ProductRequest]:
-    items = fetch_wishlist_items(amazon_config, wishlist_url)
+    list_name, items = fetch_wishlist_items(amazon_config, wishlist_url)
     if csv_path:
         _write_parts_csv(csv_path, items)
-        console.print(f"[green]Saved wishlist items to[/] {csv_path}")
+        label = list_name or "wishlist"
+        console.print(
+            f"[green]Saved {len(items)} item(s) from[/] {label!r} [green]to[/] {csv_path}"
+        )
 
     return [
         ProductRequest(
@@ -516,21 +431,6 @@ def _print_cart_summary(
     console.print(table)
 
 
-def _normalize_field(field: str | None) -> str:
-    if field is None:
-        return ""
-    return field.strip().lower()
-
-
-def _clean_value(value: str | None) -> str:
-    if value is None:
-        return ""
-    cleaned = value.strip()
-    if cleaned.startswith('"') and cleaned.endswith('"'):
-        cleaned = cleaned[1:-1]
-    return cleaned
-
-
 def parse_delay_range(raw: str | None, default: tuple[int, int]) -> tuple[int, int]:
     """Parse a delay range expressed as milliseconds."""
 
@@ -569,23 +469,6 @@ def _sleep_with_delay(delay_range_ms: tuple[int, int]) -> None:
         return
 
     sleep(wait_ms / 1000.0)
-
-
-def _get_value(row: dict[str, str], *keys: str) -> Optional[str]:
-    for key in keys:
-        if not key:
-            continue
-        value = row.get(key)
-        if value:
-            return value
-    return None
-
-
-def _shorten_name(name: str, limit: int = 78) -> str:
-    compact = " ".join(name.split())
-    if len(compact) <= limit:
-        return compact
-    return f"{compact[: limit - 1].rstrip()}…"
 
 
 def _single_request_from_args(

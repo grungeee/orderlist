@@ -24,7 +24,9 @@ class WishlistItem:
     note: str | None = None
 
 
-def fetch_wishlist_items(config: AmazonScraperConfig, wishlist_url: str) -> list[WishlistItem]:
+def fetch_wishlist_items(
+    config: AmazonScraperConfig, wishlist_url: str
+) -> tuple[str | None, list[WishlistItem]]:
     """Fetch all wishlist items available from the shared URL."""
 
     parsed = urlparse(wishlist_url)
@@ -35,6 +37,7 @@ def fetch_wishlist_items(config: AmazonScraperConfig, wishlist_url: str) -> list
     items: list[WishlistItem] = []
     seen_ids: set[str] = set()
     visited_pages: set[str] = set()
+    list_name: str | None = None
 
     headers = {"user-agent": config.user_agent}
     with httpx.Client(timeout=config.request_timeout, follow_redirects=True, headers=headers) as client:
@@ -47,6 +50,8 @@ def fetch_wishlist_items(config: AmazonScraperConfig, wishlist_url: str) -> list
 
             html_text = response.text
             soup = BeautifulSoup(html_text, "lxml")
+            if list_name is None:
+                list_name = _extract_list_name(soup)
             items.extend(_parse_wishlist_items(soup, base_url, seen_ids))
 
             next_fragment = _extract_show_more_url(html_text)
@@ -57,7 +62,7 @@ def fetch_wishlist_items(config: AmazonScraperConfig, wishlist_url: str) -> list
                 break
             next_url = absolute_next
 
-    return items
+    return list_name, items
 
 
 def _parse_wishlist_items(
@@ -97,6 +102,32 @@ def _parse_wishlist_items(
         seen_ids.add(item_id)
 
     return parsed_items
+
+
+def _extract_list_name(soup: BeautifulSoup) -> str | None:
+    selectors = [
+        "#profile-list-name",
+        "h1#wishlist-name",
+        "h1.profile-list-name",
+        "div#wl-lists-list .a-size-extra-large",
+        "#wl-list-info h1",
+    ]
+    for selector in selectors:
+        node = soup.select_one(selector)
+        if node:
+            text = node.get_text(" ", strip=True)
+            if text:
+                return html.unescape(text)
+
+    title = soup.select_one("title")
+    if title and title.string:
+        raw = html.unescape(title.string.strip())
+        if raw:
+            match = re.search(r"[:|-]\s*(.+)$", raw)
+            if match:
+                return match.group(1).strip()
+            return raw
+    return None
 
 
 def _extract_requested(li, item_id: str) -> int:
